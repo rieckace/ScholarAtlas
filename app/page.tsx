@@ -1,5 +1,4 @@
 // @ts-nocheck
-"use client";
 import React, { useState, useEffect, useRef } from "react";
 import {
   Compass,
@@ -57,10 +56,9 @@ import {
   matchesSearch,
 } from "./places";
 import { initial as init } from "./defaults";
-let ownerKey = "";
-const authHeaders = () =>
-  ownerKey ? { Authorization: "Bearer " + ownerKey } : {};
-
+import Copy from "./copy";
+import { Avatar } from "./photo";
+import Profile from "./profile";
 const labels = {
   country: "Country",
   fund: "Funding",
@@ -150,7 +148,26 @@ function Field({ title, v, change, type = "text", items }) {
     </label>
   );
 }
-export default function Page() {
+export default function Page({
+  account = null,
+  login = null,
+  signup = null,
+  unavailable = false,
+} = {}) {
+  const owner = useRef("");
+  const [photo, setPhoto] = useState(account?.photo || "");
+  useEffect(() => setPhoto(account?.photo || ""), [account?.photo]);
+  const endpoint = account ? "/api/account" : "/api/state";
+  async function authHeaders() {
+    if (!account)
+      return owner.current ? { Authorization: "Bearer " + owner.current } : {};
+    const token = await account.getToken();
+    if (!token) throw Error();
+    return {
+      Authorization: "Bearer " + token,
+      "X-Atlas-Session": account.sessionId,
+    };
+  }
   const [data, set] = useState(init),
     [tab, T] = useState(0),
     [q, Q] = useState(""),
@@ -361,7 +378,18 @@ export default function Page() {
     pending = useRef(null),
     busy = useRef(false),
     dialog = useRef(null);
-  const { p, ready, apps, extra } = data;
+  const { ready, apps, extra } = data;
+  // Suggest provider data only until the user saves their own choices.
+  // Keeping suggestions outside data preserves the first-save import option.
+  const p =
+    account && !data.p.contactSaved
+      ? {
+          ...data.p,
+          name: data.p.name?.trim() ? data.p.name : account.contact.name,
+          email: data.p.email?.trim() ? data.p.email : account.contact.email,
+          phone: data.p.phone?.trim() ? data.p.phone : account.contact.phone,
+        }
+      : data.p;
   async function unlock(event) {
     event.preventDefault();
     M(null);
@@ -370,23 +398,32 @@ export default function Page() {
     C([]);
     T(0);
     clear();
-    ownerKey = key.trim();
+    owner.current = key.trim();
     await load();
   }
   async function load() {
+    Y("Loading…");
     try {
-      let r = await fetch("/api/state", {
+      let r = await fetch(endpoint, {
+        signal: AbortSignal.timeout(18000),
         cache: "no-store",
-        headers: authHeaders(),
+        headers: await authHeaders(),
       });
       if (!r.ok) throw 0;
       let x = await r.json();
       if (x.guest) {
-        if (ownerKey) window.alert("That key did not unlock the workspace.");
-        ownerKey = "";
+        if (account) throw Error();
+        if (owner.current)
+          window.alert("That key did not unlock the workspace.");
+        owner.current = "";
         G(true);
-        const cached = localStorage.getItem("atlasVisitor");
-        if (cached) set(JSON.parse(cached));
+        try {
+          const cached = localStorage.getItem("atlasVisitor");
+          if (cached) set(JSON.parse(cached));
+        } catch {
+          Y("Browser storage unavailable. Export your data.");
+          return;
+        }
         Y("");
         return;
       }
@@ -428,9 +465,13 @@ export default function Page() {
     try {
       while (pending.current) {
         let d = pending.current;
-        let r = await fetch("/api/state", {
+        let r = await fetch(endpoint, {
+          signal: AbortSignal.timeout(18000),
           method: "PUT",
-          headers: { "Content-Type": "application/json", ...authHeaders() },
+          headers: {
+            "Content-Type": "application/json",
+            ...(await authHeaders()),
+          },
           body: JSON.stringify({ rev: rev.current, data: d }),
         });
         if (r.status === 409) {
@@ -449,6 +490,7 @@ export default function Page() {
     }
   }
   function update(o) {
+    if (blocked) return;
     let d = { ...data, ...o };
     set(d);
     if (guest) {
@@ -664,6 +706,29 @@ export default function Page() {
                 Number(a.fee === "No fee" && a.fund !== "Check funding") ||
               order(a).localeCompare(order(b))) || a.name.localeCompare(b.name),
   );
+  const blocked = sync === "Loading…" || sync.startsWith("Could");
+  const home = account && !blocked && tab === 0;
+  const tracked = home
+    ? entries.filter((b) => app(b).saved || app(b).status)
+    : [];
+  const upcoming = tracked
+    .flatMap((b) => {
+      const a = app(b);
+      if (a.status && !["Saved", "Preparing"].includes(a.status)) return [];
+      return [...new Set([b.date, a.due])].map((d) => ({
+        b,
+        d,
+        left: days(d, today || day()),
+        personal: d === a.due && d !== b.date,
+      }));
+    })
+    .filter((x) => Number.isFinite(x.left) && x.left >= 0)
+    .sort((a, b) => a.left - b.left)[0];
+  const matches =
+    home && data.ranked
+      ? [...live.values()].filter((b) => match(b, p, today || day()))
+      : [];
+  const firstName = p.name?.trim().split(/\s+/)[0];
   const personalize =
     tab === 0 &&
     data.ranked &&
@@ -759,7 +824,7 @@ export default function Page() {
       {saveButton(b)}
     </div>
   );
-  const blocked = sync === "Loading…" || sync.startsWith("Could");
+
   return (
     <>
       <header>
@@ -784,8 +849,34 @@ export default function Page() {
             })}
           </nav>
           <div className="row account">
-            {guest ? (
-              <button onClick={() => M("Unlock")}>Unlock</button>
+            {account ? (
+              <button
+                disabled={sync === "Saving…"}
+                onClick={async () => {
+                  try {
+                    if (
+                      pending.current &&
+                      !window.confirm(
+                        "Unsaved edits will be lost. Cancel to export them first, or continue to sign out.",
+                      )
+                    )
+                      return;
+                    await account.logout();
+                  } catch {
+                    window.alert(
+                      "Could not sign out. Check your connection and retry.",
+                    );
+                  }
+                }}
+              >
+                Sign out
+              </button>
+            ) : guest ? (
+              login ? (
+                <button onClick={login}>Sign in</button>
+              ) : (
+                <button onClick={() => M("Unlock")}>Unlock</button>
+              )
             ) : (
               <button disabled={!!sync} onClick={() => location.reload()}>
                 Lock
@@ -805,14 +896,7 @@ export default function Page() {
               onClick={profile}
               aria-label="My profile"
             >
-              <b>
-                {p.name
-                  .trim()
-                  .split(/\s+/)
-                  .map((x) => x[0])
-                  .slice(0, 2)
-                  .join("") || "Me"}
-              </b>
+              <Avatar name={p.name} url={photo} />
               <ChevronDown size={16} />
             </button>
           </div>
@@ -824,7 +908,10 @@ export default function Page() {
           {sync.startsWith("Could") ? (
             <button onClick={load}>Retry</button>
           ) : sync.includes("unsaved") ? (
-            <button onClick={save}>Retry</button>
+            <>
+              <button onClick={save}>Retry</button>{" "}
+              <button onClick={download}>Export</button>
+            </>
           ) : sync.startsWith("Another") ? (
             <button onClick={download}>Export</button>
           ) : null}
@@ -834,10 +921,25 @@ export default function Page() {
         {tab === 0 ? (
           <section className="hero">
             <div className="wrap">
-              <h1>Explore scholarships</h1>
+              {home && (
+                <div className="workspaceTag">
+                  <ShieldCheck size={16} />
+                  Private workspace
+                </div>
+              )}
+              <h1 className={home ? "personalTitle" : undefined}>
+                {home
+                  ? firstName
+                    ? "Welcome, " + firstName
+                    : "Your scholarship dashboard"
+                  : "Explore scholarships"}
+              </h1>
               <p>
-                Search by country or continent, then compare funding and entry
-                requirements.
+                {home
+                  ? data.ranked
+                    ? "Review your matches or explore scholarships worldwide."
+                    : "Set your preferences to get scholarship suggestions."
+                  : "Search by country or continent, then compare funding and entry requirements."}
               </p>
               <div className="search">
                 <Search size={21} />
@@ -881,8 +983,111 @@ export default function Page() {
         <main className="wrap">
           {guest && (
             <div className="visitor">
-              Browser-only workspace · Unlock to access a configured private
-              tracker.
+              <strong>Guest mode</strong> Saves stay in this browser.
+              {login && " Sign in to sync your work across devices."}{" "}
+              {signup && (
+                <>
+                  <button onClick={signup}>Create account</button>{" "}
+                  <button onClick={() => M("Unlock")}>Owner unlock</button>
+                </>
+              )}
+              {unavailable && (
+                <>
+                  {" "}
+                  Sign-in unavailable.{" "}
+                  <button onClick={() => location.reload()}>Retry</button>
+                </>
+              )}
+            </div>
+          )}
+          {home && (
+            <section aria-label="Your progress" className="desk">
+              <div className="deskGrid">
+                {[
+                  [
+                    Compass,
+                    data.ranked ? matches.length : "Set up",
+                    data.ranked ? "Profile matches" : "My preferences",
+                    () => {
+                      if (!data.ranked) return profile();
+                      clear();
+                      V("Profile matches");
+                      S("Profile fit");
+                      document
+                        .getElementById("atlasResults")
+                        ?.scrollIntoView({ block: "start" });
+                    },
+                  ],
+                  [
+                    Bookmark,
+                    tracked.filter((b) => app(b).saved).length,
+                    "Saved",
+                    () => nav(1),
+                  ],
+                  [
+                    FolderOpen,
+                    tracked.filter((b) => app(b).status).length,
+                    "Applications",
+                    () => nav(2),
+                  ],
+                  [
+                    Files,
+                    ready.length + " / " + (docs.length + extra.length),
+                    "Documents ready",
+                    () => nav(3),
+                  ],
+                ].map(([Icon, value, title, action]) => (
+                  <button key={title} onClick={action}>
+                    <Icon size={21} />
+                    <span>
+                      <strong>{value}</strong>
+                      {title}
+                    </span>
+                  </button>
+                ))}
+              </div>
+              <div className="nextStep">
+                {upcoming ? (
+                  <button onClick={() => M(upcoming.b.id)}>
+                    <CalendarDays size={18} />
+                    <span>
+                      <strong>
+                        {upcoming.personal
+                          ? "Personal deadline"
+                          : "Next deadline"}{" "}
+                        ·{" "}
+                        {upcoming.left === 0
+                          ? "Today"
+                          : upcoming.left === 1
+                            ? "Tomorrow"
+                            : upcoming.d}
+                      </strong>{" "}
+                      · {upcoming.b.name}
+                      {upcoming.b.archived ? " · Verify date" : ""}
+                    </span>
+                  </button>
+                ) : !data.ranked ? (
+                  <button onClick={profile}>
+                    <UserRound size={18} />
+                    Choose destinations, funding and language preferences
+                  </button>
+                ) : !tracked.length ? (
+                  <span>Save a scholarship to track its deadline here.</span>
+                ) : (
+                  <span>No upcoming deadlines on your shortlist.</span>
+                )}
+                <button onClick={profile}>Edit profile</button>
+              </div>
+            </section>
+          )}
+          {account && (
+            <div className="visitor">
+              {home ? "Signed in as " : "Private workspace · "}
+              {account.label}{" "}
+              <button onClick={account.settings}>Account settings</button>{" "}
+              {!sync && rev.current === 0 && (
+                <button onClick={() => M("Copy")}>Copy existing work</button>
+              )}
             </div>
           )}
           <div className="mobileSync">
@@ -1015,7 +1220,10 @@ export default function Page() {
                 </div>
               )}
               {tab === 0 && (
-                <div className="watchbar">
+                <div className="watchbar" id="atlasResults">
+                  {account && view === "Profile matches" && (
+                    <button onClick={clear}>Browse all scholarships</button>
+                  )}
                   <div>
                     <Clock3 size={16} />
                     {daily.checked
@@ -1399,7 +1607,9 @@ export default function Page() {
       )}
       <dialog
         ref={dialog}
-        className={modal === "Compare" ? "wide" : ""}
+        className={
+          modal === "Compare" ? "wide" : modal === "Profile" ? "prDialog" : ""
+        }
         onCancel={() => M(null)}
         onClick={(ev) => {
           if (ev.target === dialog.current) M(null);
@@ -1418,18 +1628,31 @@ export default function Page() {
                       ? "Source report"
                       : modal === "Alerts"
                         ? "My alerts"
-                        : modal === "Unlock"
-                          ? "Private workspace"
-                          : modal === "Install"
-                            ? "Install ScholarAtlas"
-                            : "My profile"}
+                        : modal === "Copy"
+                          ? "Copy existing work"
+                          : modal === "Unlock"
+                            ? "Private workspace"
+                            : modal === "Install"
+                              ? "Install ScholarAtlas"
+                              : "My profile"}
             </h2>
             {sync && <small>{sync}</small>}
             <button aria-label="Close" onClick={() => M(null)}>
               <X />
             </button>
           </div>
-          {modal === "Unlock" && (
+          {modal === "Copy" && account && (
+            <Copy
+              target={account.label}
+              confirm={(source) => {
+                if (!sync && !rev.current && !pending.current) {
+                  M(null);
+                  update(source);
+                }
+              }}
+            />
+          )}
+          {!account && modal === "Unlock" && (
             <form onSubmit={unlock}>
               <p>
                 Enter the owner key for this deployment. Reloading the page
@@ -1462,8 +1685,8 @@ export default function Page() {
                 as Web App if available and tap Add.
               </p>
               <p>
-                Use Unlock for your private tracker. Guest saves stay in the
-                browser where you made them.
+                Sign in if available for a private tracker. Guest saves stay in
+                the browser where you made them.
               </p>
             </>
           )}
@@ -1608,71 +1831,24 @@ export default function Page() {
             </form>
           )}
           {modal === "Profile" && (
-            <>
-              <p>
-                Use Profile fit to rank opportunities by your preferences.
-                Scores do not predict admission.
-              </p>
-              <div className="form">
-                {[
-                  ["name", "Full name"],
-                  ["nationality", "Citizenship"],
-                  ["college", "University and country"],
-                  ["field", "Bachelor’s field"],
-                  ["grade", "Grade and scale"],
-                  [
-                    "education",
-                    "Academic stage",
-                    ["Before final year", "Final year", "Graduated"],
-                  ],
-                  ["graduation", "Graduation date", null, "date"],
-                  [
-                    "english",
-                    "English evidence",
-                    [
-                      "English-medium degree",
-                      "IELTS",
-                      "TOEFL",
-                      "Other",
-                      "None yet",
-                    ],
-                  ],
-                  ["test", "Test score or waiver details"],
-                  ["career", "Career goal", kinds],
-                  ["countries", "Countries or continents, comma-separated"],
-                  ["fund", "Funding preference", all("fund")],
-                  ["fee", "Max application fee (USD)", null, "number"],
-                  ["monthly", "Living budget per month (USD)", null, "number"],
-                  ["until", "Target deadline", null, "date"],
-                ].map(([k, n, items, t]) => (
-                  <Field
-                    key={k}
-                    title={n}
-                    v={draft[k]}
-                    items={items}
-                    type={t}
-                    change={(v) => D({ ...draft, [k]: v })}
-                  />
-                ))}
-              </div>
-              <p>
-                Manage document readiness in Documents. Grades and test scores
-                are for reference and need manual equivalency checks.
-              </p>
-              <div className="row">
-                <button
-                  className="primary"
-                  onClick={() => {
-                    update({ p: draft, ranked: true });
-                    S("Profile fit");
-                    M(null);
-                  }}
-                >
-                  Save profile
-                </button>
-                <button onClick={download}>Export saved data</button>
-              </div>
-            </>
+            <Profile
+              account={account}
+              guest={guest}
+              photo={photo}
+              onPhoto={setPhoto}
+              draft={draft}
+              setDraft={D}
+              careers={kinds}
+              download={download}
+              save={() => {
+                update({
+                  p: account ? { ...draft, contactSaved: true } : draft,
+                  ranked: true,
+                });
+                S("Profile fit");
+                M(null);
+              }}
+            />
           )}
           {e && (
             <>

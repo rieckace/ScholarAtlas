@@ -1,0 +1,2 @@
+CREATE TABLE accounts (   id TEXT PRIMARY KEY NOT NULL,   issuer TEXT NOT NULL,   subject TEXT NOT NULL,   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,   UNIQUE (issuer, subject) );
+CREATE TABLE account_workspaces (   account_id TEXT NOT NULL PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,   rev INTEGER NOT NULL DEFAULT 1 CHECK (rev > 0),   data TEXT NOT NULL CHECK (json_valid(data) AND json_type(data) = 'object'),   updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP );

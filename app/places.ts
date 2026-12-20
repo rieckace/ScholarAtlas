@@ -101,3 +101,9 @@ export function matchesSearch(
   );
   return search.keywords.every((w) => text.includes(w));
 }
+
+// Keep profile suggestions and discovery on the same destination index.
+export const profileCountries = Array.from(
+  index.keys(),
+  (code) => names.of(code) || code,
+).sort((a, b) => a.localeCompare(b, "en"));
