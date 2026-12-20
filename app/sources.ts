@@ -118,6 +118,48 @@ export const sources = [
     flag: "🇩🇪",
     url: "https://www.daad.de/en/studying-in-germany/scholarships/scholarship-database/?detail=57742130",
   },
+  {
+    key: 43,
+    provider: "Stanford University",
+    country: "United States",
+    flag: "🇺🇸",
+    url: "https://knight-hennessy.stanford.edu/program-overview/funding",
+  },
+  {
+    key: 44,
+    provider: "American University in Cairo",
+    country: "Egypt",
+    flag: "🇪🇬",
+    url: "https://www.aucegypt.edu/admissions/fellowships/listings/international-graduate",
+  },
+  {
+    key: 45,
+    provider: "CAPES",
+    country: "Brazil",
+    flag: "🇧🇷",
+    url: "https://www.gov.br/capes/pt-br/acesso-a-informacao/acoes-e-programas/bolsas/bolsas-e-auxilios-internacionais/encontre-aqui/paises/multinacional/programa-de-estudantes-convenio-de-pos-graduacao-pec-pg",
+  },
+  {
+    key: 46,
+    provider: "University of Cape Town",
+    country: "South Africa",
+    flag: "🇿🇦",
+    url: "https://student.uct.ac.za/mastercardfdn/apply-mastercard-foundation-scholars-program",
+  },
+  {
+    key: 41,
+    provider: "JASSO",
+    country: "Japan",
+    flag: "🇯🇵",
+    url: "https://www.jasso.go.jp/en/ryugaku/scholarship_j/shoreihi/about.html",
+  },
+  {
+    key: 42,
+    provider: "United Nations University",
+    country: "Japan",
+    flag: "🇯🇵",
+    url: "https://unu.edu/ias/msc-scholarships",
+  },
 ];
 export const extraPages: Record<number, string> = {
   "30": "https://deai.ulb.be/home/students/admission/",
