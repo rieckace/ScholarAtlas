@@ -1,0 +1,12 @@
+{
+  "name": "scholaratlas-preview",
+  "compatibility_date": "2026-05-10",
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "scholaratlas-preview",
+      "database_id": "886ee51a-6902-47c0-8cce-16a4e1389bd7",
+      "migrations_dir": "migrations"
+    }
+  ]
+}
