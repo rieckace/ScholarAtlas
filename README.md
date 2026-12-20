@@ -2,11 +2,15 @@
 
 Find master's funding, compare eligibility requirements and track deadlines in one workspace.
 
+## Worldwide discovery · v1.2.0
+
+Try Japan, Europe or Japan sustainability. Choose a continent to compare country counts. Save your preferences to see suggestions and alternatives together. The catalogue includes regional listings with unknown host countries. See the [product roadmap](docs/roadmap.md) and [upgrade guide](docs/upgrade-1.2.md).
+
 ![ScholarAtlas discovery page with search, funding filters and three scholarship cards](docs/discovery.jpg)
 
 *The screenshot shows the original hosted edition. This standalone edition uses Unlock for the private workspace. Counts change as providers update their listings.*
 
-## Mobile app · v1.1.0
+## Mobile app
 
 <p>
   <img src="docs/mobile-install.png" width="285" alt="Installation help for Android and iPhone" />
@@ -26,7 +30,7 @@ To refresh while the app is closed, [configure GitHub Actions](docs/deploy.md#sc
 
 ## What you can do
 
-- Search 17 configured university and government sources, including ten Erasmus Mundus catalog pages. Inspect retrieval failures in **Source report**.
+- Search 23 configured university and government sources, including ten Erasmus Mundus catalog pages. Inspect retrieval failures in **Source report**.
 - Narrow the list by country, funding, application fee, language evidence, degree and career interests. Compare up to four options.
 - Review the original source before applying. A directory entry can remain online after funding closes. Unknown fees, dates and language waivers need confirmation.
 - Bookmark programs, add opportunities, record decisions and manage application-specific checklists. Document tracking records readiness only.

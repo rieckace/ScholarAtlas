@@ -1114,3 +1114,115 @@ summary {
     width: 23px;
   }
 }
+.places {
+  margin: 18px 0;
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 18px 20px;
+}
+.placesHead,
+.placeButtons,
+.countryButtons {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.placesHead svg {
+  color: var(--blue);
+}
+.placesHead span {
+  font-size: 0.84rem;
+  color: var(--muted);
+  margin-left: auto;
+}
+.placeButtons,
+.countryButtons {
+  margin-top: 12px;
+}
+.places .placeButtons button,
+.countryButtons button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 13px;
+  border-radius: 22px;
+  background: #f1f5fb;
+  color: #294467;
+  font-size: 0.9rem;
+  min-height: 40px;
+  font-weight: 600;
+}
+.placeButtons small,
+.countryButtons b {
+  font-size: 0.79rem;
+  opacity: 0.85;
+  font-weight: 500;
+}
+.countryButtons {
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.countryButtons button {
+  background: white;
+  border: 1px solid var(--line);
+}
+.places button[aria-pressed="true"] {
+  background: #195cdb;
+  color: white;
+  border-color: #195cdb;
+}
+.places button[aria-pressed="false"]:hover {
+  background: #e4edfd;
+}
+.places p,
+.emptyMatch {
+  margin: 12px 0 0;
+  font-size: 0.86rem;
+  color: var(--muted);
+}
+.places .blue {
+  font-weight: 600;
+}
+.resultGroup > h2 {
+  margin: 18px 0 12px;
+  font-size: 1.15rem;
+}
+.resultGroup > h2 span {
+  color: #2864ce;
+  font-size: 0.92rem;
+  margin-left: 4px;
+}
+.why {
+  color: #12624b;
+  display: block;
+  padding: 6px 0;
+  font-weight: 600;
+}
+@media (max-width: 650px) {
+  .places {
+    padding: 14px;
+  }
+  .placesHead span {
+    width: 100%;
+    margin-left: 0;
+  }
+  .places .placeButtons button,
+  .countryButtons button {
+    padding: 7px 10px;
+    min-height: 44px;
+    font-size: 0.84rem;
+  }
+  .countryButtons {
+    max-height: 210px;
+    overflow: auto;
+  }
+}
+.jumpOther {
+  font-weight: 600;
+  padding: 8px 0;
+}
+#otherResults {
+  scroll-margin-top: 120px;
+}

@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { prefers } from "./places.ts";
 export const day = (at = Date.now()) =>
   new Date(+new Date(at) + 19800000).toISOString().slice(0, 10);
 export const days = (date, today = day()) =>
@@ -73,9 +74,10 @@ export function match(x, p, t = day()) {
     !["Full funding", "Check funding"].includes(x.fund)
   )
     return false;
-  const country = p.countries
-    ?.split(",")
-    .some((c) => normalize(c) === normalize(x.country));
+  const country = prefers(x.country, p.countries);
+  if (p.english === "English-medium degree" && x.lang === "Test required")
+    return false;
+  if (p.countries?.trim() && !country) return false;
   return !!(
     country ||
     x.career?.includes(p.career) ||
@@ -87,7 +89,7 @@ export function alerts(items, data, today = day()) {
   for (const x of items) {
     const a = data.apps[x.id] || {},
       tracked = a.saved || a.status;
-    const relevant = match(x, data.p, today);
+    const relevant = data.ranked && match(x, data.p, today);
     if (!tracked && !relevant) continue;
     const active = ![
       "Rejected",

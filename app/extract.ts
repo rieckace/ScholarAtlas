@@ -145,7 +145,111 @@ export function extract(
       checked: new Date().toISOString(),
     });
   }
-  if (key === 18) {
+  if (
+    key === 41 &&
+    /Monbukagakusho Honors Scholarship/i.test(title) &&
+    /graduate\/undergraduate level/i.test(t)
+  ) {
+    const stipend = t.match(
+      /Graduate\/undergraduate level\s*:\s*([\d,]+ yen per month)/i,
+    );
+    if (stipend)
+      add(
+        title,
+        "Graduate stipend of " +
+          stipend[1] +
+          ". Confirm nomination and enrolment conditions with the institution.",
+        { fund: "Partial funding", logo: "JP" },
+      );
+  } else if (
+    key === 42 &&
+    /MSc Scholarships/i.test(title) &&
+    /MSc in Sustainability/i.test(t)
+  ) {
+    for (const section of html.split(/<h2\b[^>]*>/i).slice(1)) {
+      const [heading, body] = section.split(/<\/h2>/i);
+      const name = clean(heading),
+        anchor = heading.match(/id=["']([\w-]+)["']/i)?.[1];
+      if (!anchor || !body || !/scholarship/i.test(name)) continue;
+      const coverage = clean(
+        body.split(/Eligibility Requirements/i)[0],
+      ).replace(/^.*?Coverage\s*/i, "");
+      if (!/tuition|allowance|stipend|funding/i.test(coverage)) continue;
+      const full =
+        /full (?:cost of )?tuition/i.test(coverage) &&
+        /(?:living|subsistence|monthly) allowance/i.test(coverage);
+      add(
+        name + " · MSc in Sustainability",
+        coverage.length > 350
+          ? coverage.slice(0, 346).replace(/\s+\S*$/, "") + "…"
+          : coverage,
+        {
+          url: url + "#" + anchor,
+          degree: "MSc",
+          logo: "JP",
+          fund: full ? "Full funding" : "Check funding",
+          rules:
+            "Check the nationality, previous degree and financial need rules for this specific award on the UNU page.",
+        },
+      );
+    }
+  } else if (
+    key === 43 &&
+    /Knight-Hennessy/i.test(t) &&
+    /cover tuition and associated fees/i.test(t) &&
+    /stipend for living/i.test(t) &&
+    /MA, MBA/i.test(t)
+  ) {
+    add(
+      "Knight-Hennessy Scholars",
+      "Tuition and associated fees plus a living and academic stipend. Check the funding period for the selected Stanford degree.",
+      {
+        fund: "Full funding",
+        rules:
+          "Check both Stanford graduate admission and the separate Knight-Hennessy application.",
+      },
+    );
+  } else if (
+    key === 44 &&
+    /International Graduate Fellowships/i.test(title) &&
+    /master.s degree/i.test(t) &&
+    /tuition fees, for a maximum of nine credits/i.test(t) &&
+    /stipend/i.test(t)
+  ) {
+    add(
+      title,
+      "Tuition for up to nine credits per semester and a stipend. Check the credit cap and renewal requirements before budgeting.",
+    );
+  } else if (
+    key === 45 &&
+    /PEC-PG/i.test(title) &&
+    /Mestrado Pleno/i.test(t) &&
+    /Mensalidade/i.test(t) &&
+    /seguro saúde/i.test(t)
+  ) {
+    add(
+      "PEC-PG · Master's study in Brazil",
+      "Monthly grant and health insurance assistance. Check the Portuguese call for eligible countries and the latest application period.",
+      {
+        rules:
+          "Confirm the Mestrado Pleno call, language requirements and participating institutions with CAPES.",
+      },
+    );
+  } else if (
+    key === 46 &&
+    /Mastercard Foundation Scholars Program/i.test(title) &&
+    /coursework master.s programme/i.test(t) &&
+    /research only/i.test(t)
+  ) {
+    add(
+      "Mastercard Foundation Scholars Program at UCT",
+      "Scholarship for eligible taught programmes. Confirm the current award package and intake.",
+      {
+        rules:
+          "Check eligibility for African applicants and the selected programme. Research-only master’s degrees are excluded.",
+      },
+    );
+  } else if (key === 18) {
     for (const m of html.matchAll(/<article\b[^>]*>([\s\S]*?)<\/article>/gi)) {
       const ref = m[1].match(
         /https:\/\/erasmus-plus\.ec\.europa\.eu\/projects\/search\/details\/[\w-]+/,

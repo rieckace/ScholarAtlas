@@ -48,6 +48,14 @@ const options = [
 ];
 import { Bell, Clock3 } from "lucide-react";
 import { alerts, merge, day, days, match, expired } from "./monitor";
+import {
+  regions,
+  regionOf,
+  inPlace,
+  prefers,
+  searchTerms,
+  matchesSearch,
+} from "./places";
 import { initial as init } from "./defaults";
 let ownerKey = "";
 const authHeaders = () =>
@@ -478,6 +486,7 @@ export default function Page() {
   const clear = () => {
     Q("");
     F({});
+    setRegion("");
     V("Current");
   };
   function nav(i) {
@@ -538,10 +547,7 @@ export default function Page() {
       a.push("Deadline is later than your target window.");
     return a;
   };
-  const pref = (e) =>
-    p.countries
-      ?.split(",")
-      .some((c) => c.trim().toLowerCase() === e.country.toLowerCase());
+  const pref = (e) => prefers(e.country, p.countries);
   const score = (e) =>
     Number(pref(e)) * 4 +
     Number(ready.includes(6) && e.lang === "MOI accepted") +
@@ -573,18 +579,51 @@ export default function Page() {
   const views = {
     Current: (x) => !expired(x, today),
     "New this week": fresh,
-    "Profile matches": (x) => match(x, p, today),
+    ...(data.ranked ? { "Profile matches": (x) => match(x, p, today) } : {}),
     "Changed dates": changed,
     Expired: (x) => expired(x, today),
     "All listings": () => true,
   };
-  const rows = entries.filter(
+  const [region, setRegion] = useState("");
+  const [limits, setLimits] = useState({});
+  useEffect(() => setLimits({}), [q, f, tab, view, region, sort]);
+  const search = searchTerms(q);
+  const activeRegion =
+    regionOf(search.place) ||
+    region ||
+    regions.find(
+      (r) =>
+        search.place &&
+        entries.some(
+          (b) => inPlace(b.country, search.place) && inPlace(b.country, r),
+        ),
+    ) ||
+    "";
+  const typedCountry =
+    search.place && !regionOf(search.place)
+      ? entries.find((b) => inPlace(b.country, search.place))?.country
+      : "";
+  function chooseRegion(next) {
+    setRegion(next);
+    F({ ...f, country: "" });
+    if (search.place) Q(search.keywords.join(" "));
+  }
+  function chooseCountry(country) {
+    if (search.place) Q(search.keywords.join(" "));
+    setRegion(activeRegion);
+    F({
+      ...f,
+      country: country === (f.country || typedCountry) ? "" : country,
+    });
+  }
+  const filtered = entries.filter(
     (e) =>
-      ((tab === 0 && live.has(e.id) && views[view](e)) ||
+      ((tab === 0 && live.has(e.id) && (views[view] || views.Current)(e)) ||
         (tab === 1 && app(e).saved) ||
         (tab === 2 && app(e).status)) &&
       Object.entries(f).every(
         ([k, v]) =>
+          k === "country" ||
           !v ||
           (v === "English-taught"
             ? e.taught
@@ -596,11 +635,20 @@ export default function Page() {
                   ? app(e).status === v
                   : e[k] === v),
       ) &&
-      q
-        .trim()
-        .toLowerCase()
-        .split(/\s+/)
-        .every((w) => Object.values(e).join(" ").toLowerCase().includes(w)),
+      matchesSearch(e, { ...search, place: "" }),
+  );
+  const within = filtered.filter((b) => inPlace(b.country, activeRegion));
+  const destinations = Array.from(new Set(within.map((b) => b.country)))
+    .map((c) => [c, within.filter((b) => b.country === c)])
+    .sort(
+      ([a], [b]) =>
+        Number(!!regionOf(a)) - Number(!!regionOf(b)) || a.localeCompare(b),
+    );
+  const countryCount = destinations.filter(([c]) => !regionOf(c)).length;
+  const rows = within.filter(
+    (b) =>
+      (!f.country || b.country === f.country) &&
+      inPlace(b.country, search.place),
   );
   const order = (e) => (/^20/.test(date(e)) ? date(e) : "z");
   rows.sort((a, b) =>
@@ -616,6 +664,32 @@ export default function Page() {
                 Number(a.fee === "No fee" && a.fund !== "Check funding") ||
               order(a).localeCompare(order(b))) || a.name.localeCompare(b.name),
   );
+  const personalize =
+    tab === 0 &&
+    data.ranked &&
+    view !== "Expired" &&
+    view !== "Profile matches" &&
+    ["Recommended", "Profile fit"].includes(sort);
+  const suggestions = personalize ? rows.filter((b) => match(b, p, today)) : [];
+  const others = personalize ? rows.filter((b) => !match(b, p, today)) : rows;
+  const sections = personalize
+    ? [
+        ["Suggested for you", suggestions],
+        ["Other opportunities", others],
+      ]
+    : [["", rows]];
+  function why(b) {
+    return [
+      pref(b) && "Preferred destination",
+      b.career?.includes(p.career) && p.career,
+      b.fund === p.fund && p.fund,
+      b.lang === "MOI accepted" &&
+        p.english === "English-medium degree" &&
+        "MOI accepted",
+    ]
+      .filter(Boolean)
+      .join(" · ");
+  }
   const e = lookup.get(modal);
   function progress(b) {
     return (
@@ -762,16 +836,22 @@ export default function Page() {
             <div className="wrap">
               <h1>Explore scholarships</h1>
               <p>
-                Search master’s funding across official university and
-                government sites.
+                Search by country or continent, then compare funding and entry
+                requirements.
               </p>
               <div className="search">
                 <Search size={21} />
                 <input
                   aria-label="Search opportunities"
-                  placeholder="Search scholarships, universities, or countries"
+                  placeholder="Try Japan, Europe or computer science"
                   value={q}
-                  onChange={(ev) => Q(ev.target.value)}
+                  onChange={(ev) => {
+                    Q(ev.target.value);
+                    if (searchTerms(ev.target.value).place) {
+                      setRegion("");
+                      F({ ...f, country: "" });
+                    }
+                  }}
                 />
                 {q && (
                   <button aria-label="Clear search" onClick={() => Q("")}>
@@ -957,14 +1037,100 @@ export default function Page() {
                   <Select items={Object.keys(views)} value={view} change={V} />
                 </div>
               )}
+              {tab === 0 && (
+                <section aria-label="Browse destinations" className="places">
+                  <div className="placesHead">
+                    <Globe size={18} />
+                    <strong>Explore destinations</strong>
+                    <span>
+                      {countryCount}{" "}
+                      {countryCount === 1 ? "country" : "countries"} with
+                      listings
+                    </span>
+                  </div>
+                  <div className="placeButtons">
+                    {["Worldwide", ...regions].map((label) => {
+                      const key = label === "Worldwide" ? "" : label;
+                      return (
+                        <button
+                          key={label}
+                          aria-pressed={activeRegion === key}
+                          onClick={() => chooseRegion(key)}
+                        >
+                          {label}
+                          <small>
+                            {
+                              filtered.filter((b) => inPlace(b.country, key))
+                                .length
+                            }
+                          </small>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {(activeRegion || typedCountry || f.country) && (
+                    <div className="countryButtons">
+                      {destinations.map(([country, items]) => (
+                        <button
+                          key={country}
+                          aria-pressed={(f.country || typedCountry) === country}
+                          onClick={() => chooseCountry(country)}
+                        >
+                          {items[0].flag}{" "}
+                          {regionOf(country) ? "Regional programmes" : country}{" "}
+                          <b>{items.length}</b>
+                        </button>
+                      ))}
+                      {!destinations.length && (
+                        <span>
+                          No destinations for these filters. Try another region
+                          or reset your search.
+                        </span>
+                      )}
+                    </div>
+                  )}
+                  {activeRegion &&
+                    destinations.some(([country]) => regionOf(country)) && (
+                      <p>
+                        Regional programmes have no confirmed country breakdown.
+                        Choose a country to see confirmed destinations only.
+                      </p>
+                    )}
+                  {!data.ranked ? (
+                    <p>
+                      <button className="blue" onClick={profile}>
+                        Set up my profile
+                      </button>{" "}
+                      to see suggestions alongside all other results.
+                    </p>
+                  ) : (
+                    <p>
+                      Suggestions use your saved preferences. Check eligibility
+                      and dates with each provider.
+                    </p>
+                  )}
+                </section>
+              )}
               <div className="filters">
                 {Object.keys(labels).map((k) => (
                   <Select
                     key={k}
                     label={labels[k]}
-                    value={f[k]}
-                    items={all(k)}
-                    change={(v) => F({ ...f, [k]: v })}
+                    value={
+                      k === "country" && typedCountry ? typedCountry : f[k]
+                    }
+                    items={
+                      k === "country" && tab === 0
+                        ? destinations.map(([c]) => c)
+                        : all(k)
+                    }
+                    change={(v) => {
+                      if (k === "country" && tab === 0) {
+                        if (search.place) Q(search.keywords.join(" "));
+                        setRegion(activeRegion);
+                      }
+                      F({ ...f, [k]: v });
+                    }}
                   />
                 ))}
                 {tab === 2 && (
@@ -986,6 +1152,7 @@ export default function Page() {
                   {rows.length === 1 ? "opportunity" : "opportunities"}
                 </h2>
                 {(q ||
+                  region ||
                   view !== "Current" ||
                   Object.values(f).some(Boolean)) && (
                   <button className="blue" onClick={clear}>
@@ -1054,75 +1221,146 @@ export default function Page() {
                   </div>
                 )
               )}
-              <div className={"cards " + (list ? "list" : "")}>
-                {rows.map((b) => (
-                  <article
-                    key={b.id}
-                    onClick={(ev) => {
-                      if (!ev.target.closest("button,select,.select")) M(b.id);
-                    }}
-                  >
-                    {header(b)}
-                    <div className="tags">
-                      {expired(b, today) ? (
-                        <span className="late">Expired</span>
-                      ) : changed(b) ? (
-                        <span>{b.kind}</span>
-                      ) : fresh(b) ? (
-                        <span>New</span>
-                      ) : null}
-                      {b.research && <span>Web review</span>}
-                      {b.last && b.last < today && (
-                        <span className="old">
-                          Last seen {dateText(b.last)}
-                        </span>
+              {personalize && rows.length > 0 && suggestions.length === 0 && (
+                <p className="emptyMatch">
+                  No close matches yet. You can still explore every result
+                  below.
+                </p>
+              )}
+              {view === "Profile matches" && (
+                <button className="blue" onClick={() => V("Current")}>
+                  Show other opportunities too
+                </button>
+              )}
+              {personalize && suggestions.length > 0 && others.length > 0 && (
+                <button
+                  className="jumpOther blue"
+                  onClick={() =>
+                    document
+                      .getElementById("otherResults")
+                      ?.scrollIntoView({ block: "start" })
+                  }
+                >
+                  See {others.length} other opportunities
+                </button>
+              )}
+              {sections.map(
+                ([name, group]) =>
+                  group.length > 0 && (
+                    <section
+                      key={name}
+                      id={
+                        name === "Other opportunities"
+                          ? "otherResults"
+                          : undefined
+                      }
+                      className="resultGroup"
+                    >
+                      {name && (
+                        <h2>
+                          {name} <span>{group.length}</span>
+                        </h2>
                       )}
-                      {b.recheck && <span className="old">Recheck date</span>}
-                    </div>
-                    <div className="provider">
-                      <Globe size={14} />
-                      {b.archived ? "Saved copy · " : ""}
-                      {b.provider ||
-                        (b.archived ? "Previous catalog" : "Personal entry")}
-                    </div>
-                    <div className="facts">
-                      <div>
-                        <GraduationCap />
-                        <strong
-                          className={b.fund === "Full funding" ? "green" : ""}
+                      <div className={"cards " + (list ? "list" : "")}>
+                        {group.slice(0, limits[name] || 12).map((b) => (
+                          <article
+                            key={b.id}
+                            onClick={(ev) => {
+                              if (!ev.target.closest("button,select,.select"))
+                                M(b.id);
+                            }}
+                          >
+                            {header(b)}
+                            {name === "Suggested for you" && (
+                              <small className="why">{why(b)}</small>
+                            )}
+                            <div className="tags">
+                              {expired(b, today) ? (
+                                <span className="late">Expired</span>
+                              ) : changed(b) ? (
+                                <span>{b.kind}</span>
+                              ) : fresh(b) ? (
+                                <span>New</span>
+                              ) : null}
+                              {b.research && <span>Web review</span>}
+                              {b.last && b.last < today && (
+                                <span className="old">
+                                  Last seen {dateText(b.last)}
+                                </span>
+                              )}
+                              {b.recheck && (
+                                <span className="old">Recheck date</span>
+                              )}
+                            </div>
+                            <div className="provider">
+                              <Globe size={14} />
+                              {b.archived ? "Saved copy · " : ""}
+                              {b.provider ||
+                                (b.archived
+                                  ? "Previous catalog"
+                                  : "Personal entry")}
+                            </div>
+                            <div className="facts">
+                              <div>
+                                <GraduationCap />
+                                <strong
+                                  className={
+                                    b.fund === "Full funding" ? "green" : ""
+                                  }
+                                >
+                                  {b.fund === "Full funding"
+                                    ? "Fully funded"
+                                    : b.fund}
+                                </strong>
+                              </div>
+                              <div>
+                                <Wallet />
+                                {b.fee === "No fee"
+                                  ? "No application fee"
+                                  : b.fee === "Check fee"
+                                    ? "Verify application fee"
+                                    : b.fee}
+                              </div>
+                              <div>
+                                <Languages />
+                                {b.lang === "Varies"
+                                  ? "Language varies"
+                                  : b.lang}
+                              </div>
+                            </div>
+                            {tab === 2 && (
+                              <div className="tracking">
+                                {status(b)}
+                                <p>
+                                  {progress(b)} · {app(b).action || b.next}
+                                </p>
+                              </div>
+                            )}
+                            <footer>
+                              <CalendarDays size={16} />
+                              <span className="grow">{dateText(date(b))}</span>
+                              {compareButton(b)}
+                            </footer>
+                          </article>
+                        ))}
+                      </div>
+                      {group.length > (limits[name] || 12) && (
+                        <button
+                          className="more primary"
+                          onClick={() =>
+                            setLimits((prev) => ({
+                              ...prev,
+                              [name]: (prev[name] || 12) + 12,
+                            }))
+                          }
                         >
-                          {b.fund === "Full funding" ? "Fully funded" : b.fund}
-                        </strong>
-                      </div>
-                      <div>
-                        <Wallet />
-                        {b.fee === "No fee"
-                          ? "No application fee"
-                          : b.fee === "Check fee"
-                            ? "Verify application fee"
-                            : b.fee}
-                      </div>
-                      <div>
-                        <Languages />
-                        {b.lang === "Varies" ? "Language varies" : b.lang}
-                      </div>
-                    </div>
-                    {tab === 2 && (
-                      <div className="tracking">
-                        {status(b)}
-                        <p>
-                          {progress(b)} · {app(b).action || b.next}
-                        </p>
-                      </div>
-                    )}
-                    <footer>
-                      <CalendarDays size={16} />
-                      <span className="grow">{dateText(date(b))}</span>
-                      {compareButton(b)}
-                    </footer>
-                  </article>
-                ))}
-              </div>
+                          Show more · {group.length - (limits[name] || 12)}{" "}
+                          remaining
+                        </button>
+                      )}
+                    </section>
+                  ),
+              )}
               {tab === 0 &&
                 !fetching &&
                 checks["18_0"]?.items.length > 0 &&
@@ -1401,7 +1639,7 @@ export default function Page() {
                   ],
                   ["test", "Test score or waiver details"],
                   ["career", "Career goal", kinds],
-                  ["countries", "Preferred countries, comma-separated"],
+                  ["countries", "Countries or continents, comma-separated"],
                   ["fund", "Funding preference", all("fund")],
                   ["fee", "Max application fee (USD)", null, "number"],
                   ["monthly", "Living budget per month (USD)", null, "number"],
