@@ -1,6 +1,6 @@
 {
   "name": "scholaratlas",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "private": true,
   "type": "module",
   "engines": {
@@ -9,12 +9,15 @@
   "scripts": {
     "build": "vite build",
     "db:local": "wrangler d1 migrations apply DB --local",
-    "dev": "npm run build && npm run db:local && wrangler dev --local",
+    "dev": "npm run build && npm run db:local && wrangler dev --local --infer-origin-from-routes=false",
     "test": "node --test tests/monitor.mjs tests/discovery.mjs tests/mobile.mjs tests/places.mjs",
-    "check": "npm test && npm run build && wrangler deploy --dry-run --outdir .check && node tests/local-api.mjs"
+    "check": "npm test && npm run build && wrangler deploy --dry-run --outdir .check && node tests/local-api.mjs && node tests/accounts-api.mjs"
   },
   "dependencies": {
+    "@clerk/react": "^6.22.4",
+    "@clerk/shared": "4.55.0",
     "drizzle-orm": "0.45.2",
+    "jose": "^6.3.1",
     "lucide-react": "1.31.0",
     "react": "19.2.6",
     "react-dom": "19.2.6"
@@ -23,11 +26,11 @@
     "@cloudflare/workers-types": "4.20260515.1",
     "@types/react": "19.2.14",
     "@types/react-dom": "19.2.3",
-    "miniflare": "4.20260515.0",
+    "miniflare": "5.20261216.0",
     "prettier": "3.6.2",
     "typescript": "5.9.3",
-    "vite": "8.0.13",
-    "wrangler": "4.92.0"
+    "vite": "8.4.4",
+    "wrangler": "4.176.0"
   },
   "license": "MIT"
 }

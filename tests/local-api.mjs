@@ -1,18 +1,20 @@
 // Use only with an isolated local D1 database. No remote URL is accepted.
 import assert from "node:assert/strict";
 import { initial } from "../app/defaults.ts";
-import { Miniflare } from "miniflare";
+import { Miniflare, convertV4MiniflareOptions } from "miniflare";
 import { readFileSync } from "node:fs";
 const origin = "http://localhost";
 const key = crypto.randomUUID(),
   job = crypto.randomUUID();
-const mf = new Miniflare({
-  modules: true,
-  scriptPath: ".check/worker.js",
-  compatibilityDate: "2026-05-10",
-  d1Databases: ["DB"],
-  bindings: { ATLAS_OWNER_KEY: key, ATLAS_JOB_KEY: job },
-});
+const mf = new Miniflare(
+  convertV4MiniflareOptions({
+    modules: true,
+    scriptPath: ".check/worker.js",
+    compatibilityDate: "2026-05-10",
+    d1Databases: ["DB"],
+    bindings: { ATLAS_OWNER_KEY: key, ATLAS_JOB_KEY: job },
+  }),
+);
 try {
   const db = await mf.getD1Database("DB");
   await db.exec(readFileSync("migrations/0001_init.sql", "utf8"));
@@ -26,6 +28,10 @@ try {
       body: body ? JSON.stringify(body) : undefined,
     });
   const data = JSON.stringify(initial);
+  assert.deepEqual(await (await call("auth/config")).json(), {
+    publishableKey: null,
+  });
+  assert.equal((await call("account", key)).status, 503);
   assert.deepEqual(await (await call("state")).json(), { guest: true });
   assert.equal((await call("state", job, { rev: 0, data })).status, 403);
   assert.equal((await call("job", key, {})).status, 403);

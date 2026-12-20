@@ -2,13 +2,17 @@
 
 Find master's funding, compare eligibility requirements and track deadlines in one workspace.
 
-## Worldwide discovery · v1.2.0
+## Optional personal accounts · v1.3.0
+
+Follow the [Clerk setup and upgrade guide](docs/accounts.md) to enable sign-in. Anyone can browse. Signed-in students get separate D1 workspaces for profiles, saved opportunities, applications and checklists. Before the first save, use **Copy existing work** to preview and copy a guest or owner workspace.
+
+## Worldwide discovery
 
 Try Japan, Europe or Japan sustainability. Choose a continent to compare country counts. Save your preferences to see suggestions and alternatives together. The catalogue includes regional listings with unknown host countries. See the [product roadmap](docs/roadmap.md) and [upgrade guide](docs/upgrade-1.2.md).
 
 ![ScholarAtlas discovery page with search, funding filters and three scholarship cards](docs/discovery.jpg)
 
-*The screenshot shows the original hosted edition. This standalone edition uses Unlock for the private workspace. Counts change as providers update their listings.*
+*The screenshot shows the original hosted edition. The owner key still opens the original private workspace. Counts change as providers update their listings.*
 
 ## Mobile app
 
@@ -61,6 +65,7 @@ flowchart TD
   Job -->|Authorized batch| Merge[Merge and track changes]
   Merge --> Watch[(D1 public feed)]
   Watch --> API
+  API -->|Verified Clerk session| Accounts[(D1 account workspaces)]
   API -->|Owner access| Private[(D1 workspace)]
   UI -->|Guest mode| Browser[Browser storage]
 ```
@@ -94,7 +99,7 @@ The checks exercise installation assets, launch events, reconnects, extraction, 
 
 This is an independent edition of an existing ChatGPT Sites application. It starts with a blank profile and no imported application records. Its optional GitHub Actions workflow refreshes configured directories and reviewed public entries. The original hosted service's wider ChatGPT web searches, sign-in and private ChatGPT notifications stay with that service. This repository provides in-app alerts.
 
-The private workspace is intended for one owner. Anyone with the owner key can access it. Use individual identities and account-scoped storage before supporting multiple private accounts. The source parsers depend on provider HTML and may need maintenance when websites change.
+Anyone with the owner key can access the original workspace. Individual accounts use Clerk identities and separate D1 rows. The source parsers depend on provider HTML and may need maintenance when websites change.
 
 
 ## License

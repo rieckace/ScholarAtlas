@@ -1,3 +1,4 @@
+import { account } from "./app/account";
 import * as state from "./app/api/state/route";
 import * as watch from "./app/api/watch/route";
 import * as discover from "./app/api/discover/route";
@@ -8,6 +9,11 @@ export default {
     if (!path.startsWith("/api/")) return env.ASSETS.fetch(request);
     const method = request.method;
     try {
+      if (
+        (path === "/api/auth/config" && method === "GET") ||
+        (path === "/api/account" && ["GET", "PUT"].includes(method))
+      )
+        return await account(request);
       if (path === "/api/state" && method === "GET") return state.GET(request);
       if (path === "/api/state" && method === "PUT")
         return await state.PUT(request);
