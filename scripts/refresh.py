@@ -22,7 +22,7 @@ opener = urllib.request.build_opener(NoRedirect)
 
 
 def call(path, payload=None):
-    headers = {"Content-Type": "application/json", "Cache-Control": "no-store"}
+    headers = {"User-Agent": "ScholarAtlas/1.1 (+https://github.com/rieckace/ScholarAtlas)", "Content-Type": "application/json", "Cache-Control": "no-store"}
     if payload is not None:
         headers["Authorization"] = "Bearer " + os.environ["ATLAS_JOB_KEY"]
     body = json.dumps(payload).encode() if payload is not None else None
