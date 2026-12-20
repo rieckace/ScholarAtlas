@@ -1,0 +1,22 @@
+name: Refresh official directories
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "30 1 * * *"
+permissions:
+  contents: read
+concurrency: scholarship-refresh
+jobs:
+  refresh:
+    if: vars.ATLAS_URL != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Refresh and verify the public feed
+        run: python3 scripts/refresh.py
+        env:
+          ATLAS_URL: ${{ vars.ATLAS_URL }}
+          ATLAS_JOB_KEY: ${{ secrets.ATLAS_JOB_KEY }}
