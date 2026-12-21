@@ -46,12 +46,11 @@ const options = [
   "Enrolled",
 ];
 import { Bell, Clock3 } from "lucide-react";
-import { alerts, merge, day, days, match, expired } from "./monitor";
+import { alerts, merge, day, days, profileFit, expired } from "./monitor";
 import {
   regions,
   regionOf,
   inPlace,
-  prefers,
   searchTerms,
   matchesSearch,
 } from "./places";
@@ -589,16 +588,20 @@ export default function Page({
       a.push("Deadline is later than your target window.");
     return a;
   };
-  const pref = (e) => prefers(e.country, p.countries);
-  const score = (e) =>
-    Number(pref(e)) * 4 +
-    Number(ready.includes(6) && e.lang === "MOI accepted") +
-    Number(e.fee === "No fee" && p.fee === "0") * 2 +
-    Number(e.fund === p.fund) * 3 +
-    Number(e.career.includes(p.career)) * 2 +
-    Number(e.lang === "MOI accepted" && p.english === "English-medium degree") *
-      2 -
-    eligible(e).length;
+  const fits = new Map(
+    entries.map((b) => [b.id, profileFit(b, p, today || day())]),
+  );
+  const fit = (b) => fits.get(b.id);
+  const score = (e) => {
+    const result = fit(e);
+    return (
+      Number(result.suggested) * 100 +
+      result.reasons.length * 3 -
+      result.conflicts.length * 5 -
+      result.checks.length -
+      eligible(e).length
+    );
+  };
   const tasks = (e) => [
     ...new Set([
       0,
@@ -621,7 +624,7 @@ export default function Page({
   const views = {
     Current: (x) => !expired(x, today),
     "New this week": fresh,
-    ...(data.ranked ? { "Profile matches": (x) => match(x, p, today) } : {}),
+    ...(data.ranked ? { "Profile matches": (x) => fit(x).suggested } : {}),
     "Changed dates": changed,
     Expired: (x) => expired(x, today),
     "All listings": () => true,
@@ -726,7 +729,7 @@ export default function Page({
     .sort((a, b) => a.left - b.left)[0];
   const matches =
     home && data.ranked
-      ? [...live.values()].filter((b) => match(b, p, today || day()))
+      ? [...live.values()].filter((b) => fit(b).suggested)
       : [];
   const firstName = p.name?.trim().split(/\s+/)[0];
   const personalize =
@@ -735,25 +738,28 @@ export default function Page({
     view !== "Expired" &&
     view !== "Profile matches" &&
     ["Recommended", "Profile fit"].includes(sort);
-  const suggestions = personalize ? rows.filter((b) => match(b, p, today)) : [];
-  const others = personalize ? rows.filter((b) => !match(b, p, today)) : rows;
+  const suggestions = personalize ? rows.filter((b) => fit(b).suggested) : [];
+  const others = personalize ? rows.filter((b) => !fit(b).suggested) : rows;
   const sections = personalize
     ? [
         ["Suggested for you", suggestions],
         ["Other opportunities", others],
       ]
     : [["", rows]];
-  function why(b) {
-    return [
-      pref(b) && "Preferred destination",
-      b.career?.includes(p.career) && p.career,
-      b.fund === p.fund && p.fund,
-      b.lang === "MOI accepted" &&
-        p.english === "English-medium degree" &&
-        "MOI accepted",
-    ]
-      .filter(Boolean)
-      .join(" · ");
+  function explanation(b, detailed = false) {
+    if (!data.ranked) return null;
+    const { suggested, reasons, checks, conflicts } = fit(b);
+    const notes = [...conflicts, ...checks];
+    return (
+      <div className="fitSummary">
+        {suggested && <small className="why">{reasons.join(" · ")}</small>}
+        {notes.length > 0 && (
+          <small className="fitNote">
+            {detailed ? notes.join(" · ") : notes[0]}
+          </small>
+        )}
+      </div>
+    );
   }
   const e = lookup.get(modal);
   function progress(b) {
@@ -1479,9 +1485,7 @@ export default function Page({
                             }}
                           >
                             {header(b)}
-                            {name === "Suggested for you" && (
-                              <small className="why">{why(b)}</small>
-                            )}
+                            {explanation(b)}
                             <div className="tags">
                               {expired(b, today) ? (
                                 <span className="late">Expired</span>
@@ -1490,8 +1494,12 @@ export default function Page({
                               ) : fresh(b) ? (
                                 <span>New</span>
                               ) : null}
-                              {b.research && <span>Web review</span>}
-                              {b.last && b.last < today && (
+                              {b.reviewedOn ? (
+                                <span>Reviewed {dateText(b.reviewedOn)}</span>
+                              ) : (
+                                b.research && <span>Web review</span>
+                              )}
+                              {!b.reviewedOn && b.last && b.last < today && (
                                 <span className="old">
                                   Last seen {dateText(b.last)}
                                 </span>
@@ -1873,10 +1881,12 @@ export default function Page({
               <div className="proof">
                 {e.archived
                   ? "Saved copy · Not confirmed in this search"
-                  : e.checked
-                    ? "Fetched from " + e.provider
-                    : "Personal entry"}
-                {e.checked && (
+                  : e.reviewedOn
+                    ? "Reviewed " + dateText(e.reviewedOn) + " · " + e.provider
+                    : e.checked
+                      ? "Fetched from " + e.provider
+                      : "Personal entry"}
+                {e.checked && !e.reviewedOn && (
                   <small>{new Date(e.checked).toLocaleString()}</small>
                 )}
                 {e.source && e.source !== e.url && (
@@ -1918,7 +1928,23 @@ export default function Page({
               <h4>
                 {e.lang} · {dateText(e.date)}
               </h4>
+              {e.citizenships?.length > 0 && (
+                <p>
+                  <strong>Eligible citizenships</strong> ·{" "}
+                  {e.citizenships.join(", ")}
+                </p>
+              )}
               <p>{e.rules}</p>
+              {data.ranked && (
+                <section className="fitDetail">
+                  <strong>
+                    {fit(e).suggested
+                      ? "Why this was suggested"
+                      : "How this compares with your preferences"}
+                  </strong>
+                  {explanation(e, true)}
+                </section>
+              )}
               <p>
                 Visa planning · Confirm financial proof, award letters and
                 appointment timing with the destination consulate.

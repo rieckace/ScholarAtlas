@@ -33,6 +33,27 @@ function award(r) {
     !r.coverage
   )
     throw Error();
+  const evidence = r.more ? new URL(r.more) : null;
+  if (
+    evidence &&
+    (evidence.protocol !== "https:" ||
+      evidence.username ||
+      evidence.password ||
+      !evidence.hostname.includes("."))
+  )
+    throw Error();
+  if (
+    r.reviewedOn &&
+    (!Number.isFinite(days(r.reviewedOn)) ||
+      r.reviewedOn > day() ||
+      new Date(r.reviewedOn).toISOString().slice(0, 10) !== r.reviewedOn)
+  )
+    throw Error();
+  if (
+    r.citizenships &&
+    (!Array.isArray(r.citizenships) || r.citizenships.some((c) => !str(c, 80)))
+  )
+    throw Error();
   url.hash = "";
   for (const k of [...url.searchParams.keys()])
     if (/^utm_|^fbclid/.test(k)) url.searchParams.delete(k);
@@ -40,6 +61,9 @@ function award(r) {
     id: "web:" + url.href,
     url: url.href,
     source: url.href,
+    more: evidence?.href || null,
+    reviewedOn: r.reviewedOn || null,
+    citizenships: (r.citizenships || []).map((c) => str(c, 80)),
     name: str(r.name),
     provider: str(r.provider),
     country: str(r.country),
