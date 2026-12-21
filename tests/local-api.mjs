@@ -59,6 +59,29 @@ try {
   assert.equal(feed.items.length, 1);
   assert.equal((await call("discover?key=9999")).status, 400);
 
+  const reviewed = JSON.parse(readFileSync("scripts/reviewed.json", "utf8"));
+  const publish = (awards) =>
+    call("job", job, { action: "publish", reports: [], awards });
+  for (let pass = 0; pass < 2; pass++) {
+    const batch = await (await publish(reviewed)).json();
+    const saved = await (await call("watch")).json();
+    assert.equal(saved.batch, batch.batch);
+    assert.equal(saved.items.length, reviewed.length + 1);
+    for (const record of reviewed) {
+      const stored = saved.items.find((item) => item.url === record.url);
+      assert.equal(stored.more, record.more);
+      assert.equal(stored.reviewedOn, record.reviewedOn);
+      assert.equal(stored.date, record.date);
+      assert.deepEqual(stored.citizenships, record.citizenships || []);
+    }
+  }
+  for (const invalid of [
+    { more: "javascript:alert(1)" },
+    { reviewedOn: "2026-02-30" },
+    { citizenships: "India" },
+  ]) {
+    assert.equal((await publish([{ ...award, ...invalid }])).status, 400);
+  }
   console.log(
     "Passed owner isolation, conflicting saves, feed publishing, deduplication and invalid source tests.",
   );

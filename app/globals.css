@@ -1405,3 +1405,18 @@ summary {
     height: 60px;
   }
 }
+.fitSummary:empty { display: none; }
+.fitNote {
+  color: #87470b;
+  display: block;
+  padding: 4px 0;
+  line-height: 1.45;
+  font-weight: 600;
+}
+.fitDetail {
+  background: #f3f7fc;
+  border: 1px solid #dce6f2;
+  border-radius: 12px;
+  padding: 14px 16px;
+  margin: 16px 0;
+}

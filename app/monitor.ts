@@ -1,5 +1,5 @@
 // @ts-nocheck
-import { prefers } from "./places.ts";
+import { prefers, normal, profileCountries } from "./places.ts";
 export const day = (at = Date.now()) =>
   new Date(+new Date(at) + 19800000).toISOString().slice(0, 10);
 export const days = (date, today = day()) =>
@@ -66,23 +66,68 @@ export function merge(old, updates, today = day()) {
   }
   return [...rows.values()];
 }
-export function match(x, p, t = day()) {
-  if (expired(x, t) || (p.until && days(x.date, p.until) > 0)) return false;
-  if (p.fee === "0" && x.fee === "Paid admission") return false;
-  if (
-    p.fund === "Full funding" &&
-    !["Full funding", "Check funding"].includes(x.fund)
-  )
-    return false;
+// Free-text citizenship may be a demonym or multiple nationalities. Never
+// infer nationality from a university, residence or preferred destination.
+const countryNames = new Set(profileCountries.map(normal));
+export function profileFit(x, p, t = day()) {
+  const reasons = [],
+    checks = [],
+    conflicts = [];
   const country = prefers(x.country, p.countries);
-  if (p.english === "English-medium degree" && x.lang === "Test required")
-    return false;
-  if (p.countries?.trim() && !country) return false;
-  return !!(
-    country ||
-    x.career?.includes(p.career) ||
-    (x.fund === p.fund && x.career === "Check subject list")
-  );
+  const field =
+    !!p.career && x.career?.split(",").some((c) => c.trim() === p.career);
+  let citizenshipUnknown = false;
+  if (x.citizenships?.length) {
+    const citizen = normal(p.nationality || "");
+    if (x.citizenships.some((c) => normal(c) === citizen))
+      reasons.push("Citizenship listed");
+    else if (countryNames.has(citizen))
+      conflicts.push("Citizenship outside the listed countries");
+    else {
+      citizenshipUnknown = true;
+      checks.push("Check eligible citizenships");
+    }
+  }
+  if (expired(x, t)) conflicts.push("Deadline passed");
+  else if (p.until && days(x.date, p.until) > 0)
+    conflicts.push("After your target date");
+  else if (x.recheck || !Number.isFinite(days(x.date, t)))
+    checks.push("Confirm deadline");
+  if (country) reasons.push("Preferred destination");
+  else if (p.countries?.trim())
+    conflicts.push("Outside preferred destinations");
+  if (field) reasons.push(p.career);
+  else if (p.career && x.career && x.career !== "Check subject list")
+    conflicts.push("Different career focus");
+  else if (p.career) checks.push("Check subject list");
+  if (!x.fund || x.fund === "Check funding") checks.push("Confirm funding");
+  else if (x.fund === p.fund) reasons.push(x.fund);
+  else if (p.fund === "Full funding")
+    conflicts.push("Only partial or tuition support");
+  if (String(p.fee) === "0") {
+    if (x.fee === "Paid admission") conflicts.push("Application fee required");
+    else if (x.fee === "No fee") reasons.push("No application fee");
+    else
+      checks.push(
+        x.fee === "Waiver possible"
+          ? "Check fee waiver"
+          : "Confirm application fee",
+      );
+  }
+  if (p.english === "English-medium degree") {
+    if (x.lang === "Test required") conflicts.push("English test required");
+    else if (x.lang === "MOI accepted") reasons.push("MOI accepted");
+    else checks.push("Confirm English waiver");
+  }
+  // A fee or funding preference alone cannot establish subject relevance.
+  const suggested =
+    !!(field || (!p.career && country)) &&
+    !conflicts.length &&
+    !citizenshipUnknown;
+  return { suggested, reasons, checks, conflicts };
+}
+export function match(x, p, t = day()) {
+  return profileFit(x, p, t).suggested;
 }
 export function alerts(items, data, today = day()) {
   const result = [];

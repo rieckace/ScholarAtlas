@@ -79,3 +79,53 @@ test("additional sources require evidence and maintain different awards on the s
     first.every((r) => r.fund === "Check funding" && r.fee === "Check fee"),
   );
 });
+
+import { profileFit, alerts } from "../app/monitor.ts";
+import { readFileSync } from "node:fs";
+const reviewed = JSON.parse(readFileSync("scripts/reviewed.json", "utf8"));
+const japan = reviewed.find((x) => x.provider === "Kumamoto University");
+const today = "2026-12-21";
+const tech = {
+  career: "Tech",
+  countries: "Asia",
+  fee: "0",
+  fund: "Full funding",
+  english: "English-medium degree",
+  nationality: "Nepal",
+};
+test("citizenship restrictions affect suggestions, never discovery or tracked reminders", () => {
+  const item = { ...japan, id: "jp", first: today };
+  assert(matchesSearch(item, searchTerms("Japan computer science")));
+  assert(!match(item, tech, today));
+  assert(!match(item, { ...tech, nationality: "" }, today));
+  assert(match(item, { ...tech, nationality: " India " }, today));
+  assert(
+    !match(item, { ...tech, nationality: "India", career: "Business" }, today),
+  );
+  const user = { ranked: true, p: tech, apps: {} };
+  assert.deepEqual(alerts([item], user, today), []);
+  assert(
+    alerts(
+      [item],
+      { ...user, apps: { jp: { saved: true } } },
+      "2027-01-07",
+    ).some((x) => x.type === "7 days left"),
+  );
+});
+test("an unrelated field or unknown subject cannot match on country alone", () => {
+  for (const career of ["Business", "Check subject list", ""]) {
+    const item = { country: "Japan", career };
+    assert(!match(item, tech, today));
+    assert(matchesSearch(item, searchTerms("Asia")));
+  }
+});
+test("conditional fee and English exemptions are explained without promising eligibility", () => {
+  const item = reviewed.find((x) => x.provider === "MBZUAI");
+  const fit = profileFit(item, tech, today);
+  assert(fit.suggested);
+  assert(fit.checks.includes("Check fee waiver"));
+  assert(fit.checks.includes("Confirm English waiver"));
+  assert(!match({ ...item, lang: "Test required" }, tech, today));
+  assert(!match(item, { ...tech, until: "2027-01-01" }, today));
+  assert(!match(item, tech, "2027-03-01"));
+});
